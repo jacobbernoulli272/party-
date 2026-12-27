@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Party Arena - Đấu trường sinh tồn</title>
+<style>
+:root{--bg:#0d1226;--panel:#182142;--cyan:#52e5ff;--pink:#ff5e9c;--gold:#ffd45c;--ok:#5cf29c}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at top,#27366b,#0d1226 62%);color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;display:grid;place-items:center;padding:16px}
+.wrap{width:min(100%,1020px)}
+header{text-align:center;margin-bottom:12px}
+h1{margin:0;font-size:clamp(26px,5vw,42px);letter-spacing:2px;color:var(--cyan);text-shadow:0 0 18px #52e5ff66}
+header p{margin:5px 0;color:#c6d2ff}
+.panel{background:#182142e6;border:1px solid #6575b766;border-radius:18px;padding:16px;box-shadow:0 16px 45px #0006}
+#lobby{max-width:600px;margin:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+input{flex:1;min-width:130px;background:#0e152e;border:1px solid #596995;color:#fff;border-radius:10px;padding:12px;font-size:16px}
+input#roomInput{text-transform:uppercase;letter-spacing:3px;font-weight:700}
+button{border:0;border-radius:11px;padding:12px 16px;background:linear-gradient(135deg,#42d9f5,#4a91ff);color:#071229;font-weight:800;font-size:15px;cursor:pointer;transition:transform .08s,opacity .15s}
+button:active{transform:scale(.98)}
+button.secondary{background:#32406e;color:#fff}
+button.gold{background:linear-gradient(135deg,#ffd45c,#ff9b42);color:#1d1204}
+button:disabled{opacity:.45;cursor:not-allowed}
+#status{color:#c6d2ff;min-height:24px;margin-top:8px;line-height:1.4}
+#roomcode{font-size:28px;letter-spacing:6px;color:var(--gold);font-weight:900;margin:6px 0}
+.roster{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{background:#0e152e;border:1px solid #48588a;padding:5px 10px;border-radius:999px;font-size:13px}
+#game{display:none}
+.hud{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.pill{background:#0e152e;padding:8px 13px;border-radius:12px;border:1px solid #44527e}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#0e1828;border:2px solid #53658f;border-radius:14px;touch-action:none}
+.bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;color:#cbd5ff;font-size:14px}
+#leader{display:flex;gap:8px;flex-wrap:wrap}
+.score{background:#26335e;padding:6px 10px;border-radius:9px}
+.mobile{display:none;justify-content:space-between;align-items:center;margin-top:12px;gap:12px}
+.pad{display:grid;grid-template-columns:46px 46px 46px;grid-template-rows:46px 46px 46px;gap:5px}
+.pad button{padding:0;font-size:20px}
+.pad .up{grid-column:2}.pad .left{grid-column:1;grid-row:2}.pad .down{grid-column:2;grid-row:2}.pad .right{grid-column:3;grid-row:2}
+.hint{font-size:12px;color:#9eaddd}
+.overlay-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+@media(max-width:650px){.mobile{display:flex}.bottom{font-size:12px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>⚡ PARTY ARENA ⚡</h1>
+    <p>Đấu trường sinh tồn · Thu thập xu · Né bom · Power-up · Đua điểm với bạn bè</p>
+  </header>
+
+  <section id="lobby" class="panel">
+    <h2>🎮 Vào đấu trường</h2>
+    <p>Chọn tên hiển thị, tạo phòng P2P, tham gia bằng mã phòng hoặc luyện tập với Bot.</p>
+    <div class="row">
+      <input id="nickname" maxlength="12" placeholder="Tên của bạn" value="Player">
+      <button id="solo" class="gold">🤖 Chơi với Bot</button>
+    </div>
+    <div class="row">
+      <button id="create">＋ Tạo phòng mới</button>
+    </div>
+    <div class="row">
+      <input id="roomInput" maxlength="6" placeholder="MÃ PHÒNG">
+      <button id="join" class="secondary">Tham gia</button>
+    </div>
+    <div id="roomInfo" hidden>
+      <p style="margin:6px 0 0">Mã phòng của bạn:</p>
+      <div id="roomcode"></div>
+      <div id="roster" class="roster"></div>
+      <button id="copy" class="secondary">Sao chép mã phòng</button>
+      <button id="start" disabled>▶ Bắt đầu</button>
+    </div>
+    <div id="status">Đang chờ bạn tạo phòng, tham gia hoặc chơi với Bot.</div>
+    <p class="hint">Mẹo: Chạy qua <b>http://localhost</b> hoặc HTTPS để WebRTC ổn định nhất. Nếu mạng công ty/4G chặn P2P hoàn toàn, hãy dùng chế độ Bot hoặc thêm TURN server trong mã.</p>
+  </section>
+
+  <section id="game" class="panel">
+    <div class="hud">
+      <div class="pill">⏱ <b id="time">90</b>s</div>
+      <div class="pill">🪙 Xu: <b id="myscore">0</b></div>
+      <div class="pill">⚡ Dash: <b id="dashHud">Sẵn sàng</b></div>
+      <div class="pill">👥 Người chơi: <b id="count">1</b></div>
+      <div style="display:flex;gap:6px">
+        <button id="mute" class="secondary" title="Bật/tắt âm thanh">🔊</button>
+        <button id="leave" class="secondary">Rời trận</button>
+      </div>
+    </div>
+    <canvas id="arena" width="960" height="540"></canvas>
+    <div class="bottom">
+      <div id="leader"></div>
+      <div>Di chuyển: <b>WASD</b> / <b>↑↓←→</b> · Lướt: <b>Space</b> · Ăn xu · Tránh bom</div>
+    </div>
+    <div class="overlay-actions" id="endActions" hidden>
+      <button id="rematch" class="gold">↻ Đấu lại</button>
+      <button id="backLobby" class="secondary">Về sảnh</button>
+    </div>
+    <div class="mobile">
+      <div class="pad">
+        <button class="up" data-key="ArrowUp">▲</button>
+        <button class="left" data-key="ArrowLeft">◀</button>
+        <button class="down" data-key="ArrowDown">▼</button>
+        <button class="right" data-key="ArrowRight">▶</button>
+      </div>
+      <button id="mobileDash" class="gold" style="padding:18px 20px">⚡ LƯỚT</button>
+    </div>
+  </section>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(()=> {
+const $ = id => document.getElementById(id);
+const canvas = $('arena'), ctx = canvas.getContext('2d');
+const W = 960, H = 540;
+const colors = ['#54e6ff','#ff69a6','#a5f36b','#ffd45c','#bd9bff','#ff9361','#69f0c4','#ff7d7d'];
+const RTC_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:global.stun.twilio.com:3478' }
+  ]
+};
+
+let peer = null, mode = 'idle', room = '', myId = '', myName = 'Player';
+let connections = [], players = {}, coins = [], powerups = [], bombs = [], particles = [];
+let running = false, ended = false, timeLeft = 90, lastTick = 0, lastBroadcast = 0, bombClock = 0, powerClock = 0;
+let shake = 0, muted = false, audioCtx = null;
+const keys = {};
+
+const rand = (a,b) => Math.random()*(b-a)+a;
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const say = s => { $('status').textContent = s; };
+
+// Lưu tên
+const savedName = localStorage.getItem('party_arena_name');
+if (savedName) $('nickname').value = savedName;
+
+function beep(freq, dur, type='sine', vol=0.07){
+  if (muted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch(e){}
+}
+
+function addParticles(x,y,color,n=10){
+  for (let i=0;i<n;i++){
+    const a = rand(0,Math.PI*2), sp = rand(40,190);
+    particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:rand(.25,.6),color});
+  }
+}
+
+function resetButtons(){
+  $('create').disabled = false;
+  $('join').disabled = false;
+  $('solo').disabled = false;
+}
+
+function clean(){
+  if (peer){ try{ peer.destroy(); }catch(e){} }
+  peer = null; mode = 'idle'; connections = []; players = {}; coins = []; powerups = []; bombs = []; particles = [];
+  running = false; ended = false;
+  $('game').style.display = 'none';
+  $('lobby').style.display = 'block';$('roomInfo').hidden = true;
+  $('endActions').hidden = true;
+  resetButtons();
+}
+
+function newPlayer(id, name, isBot=false){
+  const idx = Object.keys(players).length;
+  return {
+    id, name, isBot,
+    x: rand(80, W-80), y: rand(80, H-80),
+    score: 0, color: colors[idx % colors.length],
+    dx: 0, dy: 0,
+    dashCd: 0, dashTime: 0,
+    shield: 0, magnet: 0,
+    botTimer: 0, botDx: 0, botDy: 0
+  };
+}
+
+function spawnCoin(big=false){
+  coins.push({x:rand(36,W-36), y:rand(36,H-36), r:big?14:10, val:big?3:1});
+}
+function spawnBomb(){
+  bombs.push({x:rand(55,W-55), y:rand(55,H-55), r:20, fuse:1.3, life:rand(5.5,8.5)});
+}
+function spawnPowerup(){
+  const kind = Math.random() < 0.55 ? 'shield' : 'magnet';
+  powerups.push({x:rand(50,W-50), y:rand(50,H-50), r:13, kind, life:12});
+}
+
+function showGame(){
+  $('lobby').style.display = 'none';
+  $('game').style.display = 'block';$('endActions').hidden = true;
+}
+
+function renderRoster(){
+  const list = Object.values(players);
+  $('roster').innerHTML = list.map(p => `<span class="chip">${p.id===myId?'👑 ':''}${escapeHtml(p.name)}</span>`).join('');
+}
+
+function makePeer(id, timeoutMs=9000){
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const p = id
+      ? new Peer(id, { config: RTC_CONFIG, debug: 0 })
+      : new Peer({ config: RTC_CONFIG, debug: 0 });
+    const timer = setTimeout(() => {
+      if (done) return; done = true;
+      try{ p.destroy(); }catch(e){}
+      reject(new Error('timeout'));
+    }, timeoutMs);
+    p.on('open', () => {
+      if (done) return; done = true; clearTimeout(timer);
+      peer = p; resolve(p);
+    });
+    p.on('error', err => {
+      if (done) return; done = true; clearTimeout(timer);
+      try{ p.destroy(); }catch(e){}
+      reject(err);
+    });
+  });
+}
+
+function genRoomCode(){
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i=0;i<6;i++) s += chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+
+// Chế độ Solo + Bot
+$('solo').onclick = () => {
+  myName = ($('nickname').value.trim() || 'Player').slice(0,12);
+  localStorage.setItem('party_arena_name', myName);
+  clean();
+  mode = 'solo';
+  myId = 'local-player';
+  players[myId] = newPlayer(myId, myName, false);
+  for (let i=0;i<3;i++){
+    const b = newPlayer('bot-'+i, 'Bot '+(i+1), true);
+    players[b.id] = b;
+  }
+  startMatch();
+};
+
+// Tạo phòng Host (thử lại nếu trùng ID)
+$('create').onclick = async () => {
+  myName = ($('nickname').value.trim() || 'Player').slice(0,12);
+  localStorage.setItem('party_arena_name', myName);
+  clean();
+  $('create').disabled = true; $('join').disabled = true; $('solo').disabled = true;
+  say('Đang khởi tạo phòng trên máy chủ PeerJS...');
+
+  let created = false;
+  for (let attempt=0; attempt<3; attempt++){
+    room = genRoomCode();
+    const pid = 'pa-' + room.toLowerCase();
+    try {
+      await makePeer(pid, 10000);
+      created = true;
+      break;
+    } catch(e){
+      if (e?.type !== 'unavailable-id') break;
+    }
+  }
+  if (!created){
+    say('Không tạo được phòng (kiểm tra mạng hoặc thử lại). Có thể bấm "Chơi với Bot".');
+    clean();
+    return;
+  }
+
+  mode = 'host';
+  myId = peer.id;
+  players[myId] = newPlayer(myId, myName, false);
+  $('roomInfo').hidden = false;
+  $('roomcode').textContent = room;
+  $('start').disabled = false;
+  renderRoster();
+  say('Phòng đã sẵn sàng! Gửi mã ' + room + ' cho bạn bè.');
+
+  peer.on('connection', conn => {
+    connections.push(conn);
+    const setupConn = () => {
+      conn.on('data', d => handleHostData(conn, d));
+      conn.on('close', () => removeConn(conn));
+      conn.on('error', () => removeConn(conn));
+    };
+    if (conn.open) setupConn();
+    else conn.on('open', setupConn);
+  });
+
+  peer.on('error', e => {
+    if (e.type === 'disconnected') say('Mất kết nối máy chủ tín hiệu, đang thử lại...');
+    else say('Lỗi PeerJS: ' + e.type);
+  });
+};
+
+function removeConn(conn){
+  delete players[conn.peer];
+  connections = connections.filter(c => c !== conn);
+  renderRoster();
+  updateHud();
+}
+
+// Tham gia phòng Client
+$('join').onclick = async () => {
+  myName = ($('nickname').value.trim() || 'Player').slice(0,12);
+  localStorage.setItem('party_arena_name', myName);
+  room = $('roomInput').value.trim().toUpperCase();
+  if (room.length !== 6){ say('Mã phòng cần có 6 ký tự.'); return; }
+
+  clean();
+  $('create').disabled = true; $('join').disabled = true; $('solo').disabled = true;
+  say('Đang kết nối tới phòng ' + room + '...');
+
+  try {
+    await makePeer(null, 10000);
+  } catch(e){
+    say('Không thể kết nối máy chủ tín hiệu. Kiểm tra mạng hoặc thử Chơi với Bot.');
+    clean();
+    return;
+  }
+
+  mode = 'client';
+  myId = peer.id;
+  const targetId = 'pa-' + room.toLowerCase();
+  const conn = peer.connect(targetId, { reliable: true, serialization: 'json' });
+  connections = [conn];
+
+  let joined = false;
+  const joinTimer = setTimeout(() => {
+    if (!joined){
+      say('Hết thời gian chờ phản hồi từ chủ phòng. Kiểm tra mã phòng hoặc thử lại.');
+      clean();
+    }
+  }, 11000);
+
+  const sendHello = () => {
+    if (conn.open) conn.send({ type: 'hello', name: myName });
+  };
+
+  conn.on('open', () => {
+    sendHello();
+    say('Đã nối kênh P2P! Đang xin vào phòng...');
+  });
+  conn.on('data', d => {
+    if (d.type === 'welcome' || d.type === 'full'){ joined = true; clearTimeout(joinTimer); }
+    handleClientData(d);
+  });
+  conn.on('close', () => {
+    clearTimeout(joinTimer);
+    say('Kết nối với chủ phòng đã đóng.');
+    if (!running) clean();
+  });
+  conn.on('error', () => {
+    clearTimeout(joinTimer);
+    say('Không thể kết nối tới chủ phòng.');
+    clean();
+  });
+  peer.on('error', e => {
+    clearTimeout(joinTimer);
+    if (e.type === 'peer-unavailable') say('Không tìm thấy phòng ' + room + '. Kiểm tra lại mã hoặc hỏi chủ phòng.');
+    else say('Lỗi kết nối: ' + e.type);
+    clean();
+  });
+};
+
+$('copy').onclick = () => navigator.clipboard?.writeText(room)
+  .then(() => say('Đã sao chép mã phòng ' + room + '!'))
+  .catch(() => say('Mã phòng: ' + room));
+
+function startMatch(){
+  running = true; ended = false; timeLeft = 90; bombClock = 0; powerClock = 0;
+  coins = []; bombs = []; powerups = []; particles = [];
+  for (const p of Object.values(players)){
+    p.score = 0; p.dashCd = 0; p.dashTime = 0; p.shield = 0; p.magnet = 0;
+    p.x = rand(80, W-80); p.y = rand(80, H-80);
+  }
+  for (let i=0;i<10;i++) spawnCoin(i % 4 === 0);
+  spawnPowerup();
+  $('start').disabled = true;
+  showGame();
+  updateHud();
+  lastTick = performance.now();
+  if (mode === 'host') broadcast({ type: 'start', state: pack() });
+  requestAnimationFrame(loop);
+}
+
+$('start').onclick = () => { if (mode === 'host') startMatch(); };
+$('rematch').onclick = () => { if (mode === 'host' \vert{}\vert{} mode === 'solo') startMatch(); };$('backLobby').onclick = () => clean();
+
+function handleHostData(conn, d){
+  if (d.type === 'hello'){
+    if (Object.keys(players).length >= 8){ conn.send({ type: 'full' }); return; }
+    players[conn.peer] = newPlayer(conn.peer, (d.name || 'Player').slice(0,12), false);
+    conn.send({ type: 'welcome', id: conn.peer, state: pack(), running });
+    renderRoster();
+    updateHud();
+  }
+  if (d.type === 'input' && players[conn.peer]){
+    players[conn.peer].dx = clamp(d.dx || 0, -1, 1);
+    players[conn.peer].dy = clamp(d.dy || 0, -1, 1);
+  }
+  if (d.type === 'dash' && players[conn.peer]){
+    triggerDash(players[conn.peer]);
+  }
+}
+
+function handleClientData(d){
+  if (d.type === 'welcome'){
+    myId = d.id;
+    players = d.state.players || {};
+    coins = d.state.coins || [];
+    bombs = d.state.bombs || [];
+    powerups = d.state.powerups || [];
+    timeLeft = d.state.time ?? 90;
+    say('Đã vào phòng! Đang chờ chủ phòng bắt đầu...');
+    if (d.running){ running = true; showGame(); lastTick = performance.now(); requestAnimationFrame(loop); }
+  }
+  if (d.type === 'start'){
+    players = d.state.players || players;
+    coins = d.state.coins || [];
+    bombs = d.state.bombs || [];
+    powerups = d.state.powerups || [];
+    timeLeft = d.state.time ?? 90;
+    running = true; ended = false; showGame(); updateHud();
+    lastTick = performance.now(); requestAnimationFrame(loop);
+  }
+  if (d.type === 'state'){
+    players = d.players; coins = d.coins; bombs = d.bombs; powerups = d.powerups || [];
+    timeLeft = d.time; updateHud(); draw();
+  }
+  if (d.type === 'fx'){
+    addParticles(d.x, d.y, d.color, d.n || 10);
+    if (d.shake) shake = Math.max(shake, d.shake);
+  }
+  if (d.type === 'end'){
+    running = false; ended = true; draw(); sayEnd(d.winner);
+  }
+  if (d.type === 'full'){ say('Phòng đã đủ 8 người.'); clean(); }
+}
+
+function pack(){ return { players, coins, bombs, powerups, time: timeLeft }; }
+function broadcast(d){ connections.forEach(c => { if (c.open) try{ c.send(d); }catch(e){} }); }
+function emitFx(x,y,color,n=10,sh=0){
+  addParticles(x,y,color,n);
+  if (sh) shake = Math.max(shake, sh);
+  if (mode === 'host') broadcast({ type:'fx', x, y, color, n, shake:sh });
+}
+
+function triggerDash(p){
+  if (!p || p.dashCd > 0) return;
+  p.dashTime = 0.16;
+  p.dashCd = 1.6;
+  emitFx(p.x, p.y, p.color, 8, 0);
+  if (p.id === myId) beep(660, 0.08, 'triangle', 0.06);
+}
+
+function updateHud(){
+  const list = Object.values(players);
+  $('count').textContent = list.length;
+  const me = players[myId];
+  $('myscore').textContent = me ? me.score : 0;
+  $('time').textContent = Math.max(0, Math.ceil(timeLeft));
+  if (me) $('dashHud').textContent = me.dashCd <= 0 ? 'Sẵn sàng' : me.dashCd.toFixed(1) + 's';
+  const sorted = [...list].sort((a,b) => b.score - a.score);
+  $('leader').innerHTML = sorted.map((p,i) => `<span class="score">${i+1}. ${escapeHtml(p.name)}: <b>${p.score}</b></span>`).join('');
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function updateBot(p, dt){
+  p.botTimer -= dt;
+  if (p.botTimer <= 0){
+    p.botTimer = rand(0.35, 0.85);
+    // Né bom gần
+    const danger = bombs.find(b => b.fuse <= 0.35 && Math.hypot(b.x-p.x, b.y-p.y) < 110);
+    if (danger){
+      const ang = Math.atan2(p.y - danger.y, p.x - danger.x);
+      p.botDx = Math.cos(ang); p.botDy = Math.sin(ang);
+      return;
+    }
+    // Tìm xu gần nhất
+    let target = coins[0], best = Infinity;
+    for (const c of coins){
+      const d = Math.hypot(c.x-p.x, c.y-p.y);
+      if (d < best){ best = d; target = c; }
+    }
+    if (target){
+      const ang = Math.atan2(target.y-p.y, target.x-p.x);
+      p.botDx = Math.cos(ang); p.botDy = Math.sin(ang);
+    } else {
+      const ang = rand(0, Math.PI*2);
+      p.botDx = Math.cos(ang); p.botDy = Math.sin(ang);
+    }
+  }
+  p.dx = p.botDx; p.dy = p.botDy;
+}
+
+function loop(now){
+  if (!running) return;
+  const dt = Math.min((now - lastTick)/1000, 0.04);
+  lastTick = now;
+  shake = Math.max(0, shake - dt*28);
+
+  // Hạt hiệu ứng
+  particles = particles.filter(pt => {
+    pt.x += pt.vx*dt; pt.y += pt.vy*dt; pt.life -= dt; return pt.life > 0;
+  });
+
+  if (mode === 'host' || mode === 'solo'){
+    timeLeft -= dt;
+    bombClock += dt;
+    powerClock += dt;
+    if (bombClock > 3.6){ bombClock = 0; spawnBomb(); }
+    if (powerClock > 8.5){ powerClock = 0; if (powerups.length < 2) spawnPowerup(); }
+
+    const own = players[myId];
+    if (own){
+      own.dx = (keys.ArrowRight||keys.d?1:0) - (keys.ArrowLeft||keys.a?1:0);
+      own.dy = (keys.ArrowDown||keys.s?1:0) - (keys.ArrowUp||keys.w?1:0);
+    }
+
+    for (const p of Object.values(players)){
+      if (p.isBot) updateBot(p, dt);
